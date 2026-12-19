@@ -11,8 +11,8 @@
 5. The **App ID** is under **Apps**, in the app's **App Information**, as its **Apple ID**.
 
 ```ts
-import { readFileSync } from 'node:fs';
 import { AppleAppStoreAdapter } from '@jterrazz/broadcast';
+import { readFileSync } from 'node:fs';
 
 const apple = new AppleAppStoreAdapter({
     issuerId: '57246542-96fe-1a63-e053-0824d011072a',

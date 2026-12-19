@@ -37,8 +37,8 @@ await sendBroadcast(
 ## Apple provider setup
 
 ```typescript
-import { readFileSync } from 'node:fs';
 import { AppleAppStoreAdapter } from '@jterrazz/broadcast';
+import { readFileSync } from 'node:fs';
 
 const apple = new AppleAppStoreAdapter({
     issuerId: '...',

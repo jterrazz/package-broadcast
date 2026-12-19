@@ -9,9 +9,9 @@ describe('declarations', () => {
         const result = await cli
             .fixture(directory('./__fixtures__/consumer/'))
             .link('@jterrazz/broadcast', packed())
-            .link('typescript')
+            .link('tsrs')
             .link('@types/node')
-            .exec('node_modules/typescript/bin/tsc -p .');
+            .exec('node_modules/tsrs/bin/tsrs -p .');
 
         // Then - the port, the model and the adapter type-check, an unknown badge is refused where the consumer expects it, and the compiler reports nothing
         expect(result.exitCode).toBe(0);

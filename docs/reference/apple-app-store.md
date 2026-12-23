@@ -1,91 +1,111 @@
 # Apple App Store
 
-`AppleAppStoreAdapter` is the package's one channel: it creates [In-App Events](https://developer.apple.com/app-store/in-app-events/) through the App Store Connect API, implementing `BroadcastProviderPort` ([Architecture](../concepts/architecture.md#the-port)). Its name in every result is `apple-app-store`.
+What `AppleAppStoreAdapter` sends to App Store Connect, how it reads the answers, and what Apple limits. The values come from `src/adapters/apple/`. To create a first event, follow [Announce on the App Store](../guides/announce-on-the-app-store.md).
 
-## Credentials
+## Options
 
-1. In App Store Connect, open **Users and Access**, then **Integrations**, then **App Store Connect API**.
-2. **Generate API Key**, access **Admin** (In-App Events require it).
-3. Download the `.p8` file. It can only be downloaded once.
-4. Note the **Key ID** shown beside it, and the **Issuer ID** shown at the top of the page.
-5. The **App ID** is under **Apps**, in the app's **App Information**, as its **Apple ID**.
+| Option       | What it holds                                   |
+| ------------ | ----------------------------------------------- |
+| `issuerId`   | The Issuer ID of your App Store Connect account |
+| `keyId`      | The Key ID of the API key                       |
+| `privateKey` | The content of the `.p8` file, not its path     |
+| `appId`      | The app's Apple ID, such as `6444444444`        |
 
-```ts
-import { AppleAppStoreAdapter } from '@jterrazz/broadcast';
-import { readFileSync } from 'node:fs';
-
-const apple = new AppleAppStoreAdapter({
-    issuerId: '57246542-96fe-1a63-e053-0824d011072a',
-    keyId: '2X9R4HXF34',
-    privateKey: readFileSync('./AuthKey_2X9R4HXF34.p8', 'utf-8'),
-    appId: '6444444444',
-});
-```
-
-## Calling it
-
-```ts
-const result = await apple.create({
-    title: 'Election Live Coverage',
-    shortDescription: 'Real-time results & analysis',
-    longDescription: 'Follow live election coverage with AI-powered fact-checking and analysis.',
-    badge: 'live-event',
-    audience: 'all',
-    priority: 'high',
-    startDate: new Date('2026-11-03'),
-    endDate: new Date('2026-11-04'),
-    deepLink: 'signews://live/election-2026',
-    territories: ['USA', 'FRA'],
-});
-
-const events = await apple.list();
-await apple.update('event-id', { priority: 'normal' });
-await apple.delete('event-id');
-```
+All four are required. The channel's `name`, in every result, is `apple-app-store`.
 
 ## What each call sends
 
-Every call carries a fresh 20-minute ES256 token signed with the API key (`createAppleJwt`, exported for a consumer who calls App Store Connect itself), and a refused call (any status that is not 2xx) rejects with an `AppleAppStoreError` whose `statusCode` and `responseBody` are Apple's answer verbatim. A 2xx answer is read only for what the call uses: a created resource's id, a listed or updated event's id and `eventState`, a reserved screenshot's id and its upload operations, which may be absent, as may each operation's headers. An answer lacking what is read rejects with a plain `Error`, not an `AppleAppStoreError`, its message starting `App Store Connect answered an unexpected shape:` and naming the path of what is missing; on `create` it can follow side effects, the event already existing in App Store Connect.
+Each call signs a fresh token, valid 20 minutes, the longest Apple accepts.
 
-| Call                | Requests, in order                                                                                                                                                                                                     | Answers                                                                      |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `create(broadcast)` | `POST /appEvents`, `POST /appEventLocalizations` (locale `en-US`), then for each image URL given: the download, `POST /appEventScreenshots`, one upload per operation Apple answers, `PATCH /appEventScreenshots/{id}` | the event's id, status `created`, Apple's answer to the event as `raw`       |
-| `list()`            | `GET /apps/{appId}/appEvents`                                                                                                                                                                                          | one result per event, its state read as a status (below), the event as `raw` |
-| `update(id, patch)` | `PATCH /appEvents/{id}` with only the attributes the patch gives: `deepLink`, `priority`, `requiresPurchase`, `audience`                                                                                               | the event's new state as a status, Apple's answer as `raw`                   |
-| `delete(id)`        | `DELETE /appEvents/{id}`                                                                                                                                                                                               | nothing                                                                      |
+| Call                | Requests, in order                                                | Answers                               |
+| ------------------- | ----------------------------------------------------------------- | ------------------------------------- |
+| `create(broadcast)` | `POST /appEvents`, `POST /appEventLocalizations`, then the images | The event's id, with status `created` |
+| `list()`            | `GET /apps/{appId}/appEvents`                                     | One result per event                  |
+| `update(id, patch)` | `PATCH /appEvents/{id}`                                           | The event's status after the change   |
+| `delete(id)`        | `DELETE /appEvents/{id}`                                          | Nothing                               |
 
-An update sends those four fields alone: a title, descriptions, dates, territories or images passed to it are not sent. The create does not undo what it already did: an image that cannot be downloaded or uploaded rejects the create after the event and its localization exist in App Store Connect. An image is reserved as `event-card.jpg` when its host serves it under a JPEG content type, `event-card.png` otherwise; the detail image follows the same rule. An empty image URL uploads nothing.
+- `create` leaves a draft and writes one language, `en-US`.
+- `update` sends `deepLink`, `priority`, `requiresPurchase` and `audience`, when you give them. A title, a description, a date, a territory or an image is ignored without an error.
+- `raw` holds Apple's answer, or the event itself for `list`.
 
-| Apple event state      | Status      |
-| ---------------------- | ----------- |
-| `DRAFT`                | `created`   |
-| `WAITING_FOR_REVIEW`   | `submitted` |
-| `APPROVED`, `ACCEPTED` | `approved`  |
-| `PUBLISHED`, `PAST`    | `published` |
-| `REJECTED`             | `rejected`  |
-| any other              | `created`   |
+### Images
 
-## Field mapping
+For each image URL, `create` downloads the image, reserves a place with `POST /appEventScreenshots`, uploads it in the pieces Apple asks for, then confirms with `PATCH /appEventScreenshots/{id}`.
 
-| Broadcast          | Apple In-App Event                                                                                                                                   |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `title`            | `referenceName` + localized `name`                                                                                                                   |
-| `shortDescription` | localized `shortDescription`                                                                                                                         |
-| `longDescription`  | localized `longDescription`                                                                                                                          |
-| `badge`            | `badge` (`CHALLENGE`, `COMPETITION` and the rest)                                                                                                    |
-| `audience`         | `purpose` (`APPROPRIATE_FOR_ALL_USERS`, `ATTRACT_NEW_USERS`, `ATTRACT_LAPSED_USERS`); `active-users` and `all` both send `APPROPRIATE_FOR_ALL_USERS` |
-| `priority`         | `priority` (`NORMAL`, `HIGH`)                                                                                                                        |
-| `requiresPurchase` | `purchaseRequirement` (`NO_COST_ASSOCIATED`, `IN_APP_PURCHASE`)                                                                                      |
-| `territories`      | `territorySchedules`: one schedule from `startDate` to `endDate`, published at `startDate`; `USA` alone when none is named                           |
-| `deepLink`         | `deepLink`, empty when none is given                                                                                                                 |
-| `cardImageUrl`     | uploaded as the `EVENT_CARD` asset, 16:9                                                                                                             |
-| `detailImageUrl`   | uploaded as the `EVENT_DETAILS_PAGE` asset, 9:16                                                                                                     |
+- The file is named `event-card.jpg` when its host serves it as JPEG, `event-card.png` otherwise. The detail image follows the same rule.
+- An empty URL uploads nothing.
+- Images come last. If one fails, `create` fails, but the event and its text already exist in App Store Connect.
 
-The badge, purpose and state tables are `BADGES`, `PURPOSES` and `STATUSES` in `src/adapters/apple/apple-app-store.mapping.ts`.
+## How each field translates
 
-## Limits
+| Your field         | Required | What Apple receives                                                                    |
+| ------------------ | -------- | -------------------------------------------------------------------------------------- |
+| `title`            | Yes      | `referenceName`, and the localized `name`                                              |
+| `shortDescription` | Yes      | The localized `shortDescription`                                                       |
+| `longDescription`  | Yes      | The localized `longDescription`                                                        |
+| `startDate`        | Yes      | `eventStart`, and `publishStart`: the event shows from its first day                   |
+| `endDate`          | Yes      | `eventEnd`                                                                             |
+| `badge`            | Yes      | `badge`, see below                                                                     |
+| `audience`         | Yes      | `purpose`, see below                                                                   |
+| `priority`         | Yes      | `priority`: `NORMAL` or `HIGH`                                                         |
+| `requiresPurchase` | No       | `purchaseRequirement`: `IN_APP_PURCHASE` when true, else `NO_COST_ASSOCIATED`          |
+| `territories`      | No       | The schedule's `territories`, in three letters such as `FRA`. `USA` alone when missing |
+| `deepLink`         | No       | `deepLink`, empty when missing                                                         |
+| `cardImageUrl`     | No       | The `EVENT_CARD` image, 16:9                                                           |
+| `detailImageUrl`   | No       | The `EVENT_DETAILS_PAGE` image, 9:16                                                   |
 
-- Max 15 approved events at a time in App Store Connect.
-- Max 10 events published simultaneously on the App Store.
-- Events can last up to 31 days.
-- Events can be promoted up to 14 days before their start.
+| Your `badge`    | Apple's         |
+| --------------- | --------------- |
+| `challenge`     | `CHALLENGE`     |
+| `competition`   | `COMPETITION`   |
+| `live-event`    | `LIVE_EVENT`    |
+| `major-update`  | `MAJOR_UPDATE`  |
+| `new-season`    | `NEW_SEASON`    |
+| `premiere`      | `PREMIERE`      |
+| `special-event` | `SPECIAL_EVENT` |
+
+| Your `audience` | Apple's `purpose`           |
+| --------------- | --------------------------- |
+| `all`           | `APPROPRIATE_FOR_ALL_USERS` |
+| `active-users`  | `APPROPRIATE_FOR_ALL_USERS` |
+| `new-users`     | `ATTRACT_NEW_USERS`         |
+| `lapsed-users`  | `ATTRACT_LAPSED_USERS`      |
+
+## What a status means
+
+| Apple's event state    | Your `status` |
+| ---------------------- | ------------- |
+| `DRAFT`                | `created`     |
+| `WAITING_FOR_REVIEW`   | `submitted`   |
+| `APPROVED`, `ACCEPTED` | `approved`    |
+| `PUBLISHED`, `PAST`    | `published`   |
+| `REJECTED`             | `rejected`    |
+| Any other              | `created`     |
+
+## Errors
+
+| What happened                             | What is thrown                                                                      |
+| ----------------------------------------- | ----------------------------------------------------------------------------------- |
+| App Store Connect refused a call          | `AppleAppStoreError`, with `statusCode` and Apple's `responseBody`                  |
+| Its answer lacks something we read        | `Error`: `App Store Connect answered an unexpected shape:`, then what is missing    |
+| An image could not be fetched or uploaded | `Error`: `Failed to download image from ...` or `Failed to upload image chunk: ...` |
+
+The last two can follow a `create` that already made the event.
+
+## Call Apple yourself
+
+`createAppleJwt({ issuerId, keyId, privateKey })` returns the signed token (ES256), for a call this package does not make. Send it as `Authorization: Bearer <token>`.
+
+## Apple's limits
+
+| Limit                                | Value                |
+| ------------------------------------ | -------------------- |
+| `title`                              | About 30 characters  |
+| `shortDescription`                   | About 50 characters  |
+| `longDescription`                    | About 120 characters |
+| Approved events in App Store Connect | 15 at a time         |
+| Events published on the App Store    | 10 at a time         |
+| Length of an event                   | 31 days              |
+| Promotion before it starts           | 14 days              |
+
+The package checks none of them, so Apple is the one that refuses.

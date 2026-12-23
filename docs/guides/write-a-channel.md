@@ -1,42 +1,76 @@
 # Write a channel
 
-A channel is one implementation of `BroadcastProviderPort` ([Architecture](../concepts/architecture.md#the-port)): a `name`, and `create`, `update`, `delete`, `list`. A consumer writes one in its own code; a channel the package ships lives here. Both take the same shape.
+Send your announcements somewhere new, such as Slack, email or your own site. A channel is one class with a name and four functions, and it can live in your app.
 
-## In a consumer's code
+## Write the class
 
-Implement the port and hand an instance to `sendBroadcast` beside, or instead of, the built-in channels. Nothing in the core or the port needs to know it exists:
+This one posts to a Slack webhook. A webhook only accepts new messages, so the other functions say so:
 
 ```ts
 import type { Broadcast, BroadcastProviderPort, BroadcastResult } from '@jterrazz/broadcast';
 
-class SlackChannel implements BroadcastProviderPort {
+export class SlackChannel implements BroadcastProviderPort {
     readonly name = 'slack';
+    private readonly webhookUrl: string;
+
+    constructor(webhookUrl: string) {
+        this.webhookUrl = webhookUrl;
+    }
 
     async create(broadcast: Broadcast): Promise<BroadcastResult> {
-        const id = await postToWebhook(broadcast);
-        return { id, provider: this.name, status: 'published' };
+        const response = await fetch(this.webhookUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: `*${broadcast.title}*\n${broadcast.longDescription}` }),
+        });
+        if (!response.ok) {
+            throw new Error(`Slack answered ${response.status}`);
+        }
+        return { id: broadcast.title, provider: this.name, status: 'published' };
     }
 
-    async update(id: string, broadcast: Partial<Broadcast>): Promise<BroadcastResult> {
-        /* ... */
+    async update(): Promise<BroadcastResult> {
+        throw new Error('A webhook message cannot be changed');
     }
 
-    async delete(id: string): Promise<void> {
-        /* ... */
+    async delete(): Promise<void> {
+        throw new Error('A webhook message cannot be deleted');
     }
 
     async list(): Promise<BroadcastResult[]> {
-        /* ... */
+        return [];
     }
 }
 ```
 
-A rejection from `create` is the channel's own business: `sendBroadcast` turns it into a `failed` result carrying the rejection as `raw`, and the other channels still run.
+## Use it
 
-## Shipped by this package
+```ts
+const results = await sendBroadcast(announcement, [apple, new SlackChannel(webhookUrl)]);
+```
 
-A channel the package ships is a directory under `src/adapters/<channel>/`, exported from `src/index.ts`: the adapter class in `<channel>.adapter.ts`, its errors and its authentication in files of their own, as `apple/` holds them. It is proven by its own specs under `specs/integration/<channel>/`, against stubs of the channel's API declared in `specs/integration/__setup__/stubs/` ([Test](test.md)), and documented by a page of its own in `reference/`, as [Apple App Store](../reference/apple-app-store.md) is.
+You get two results, Apple's then Slack's. Nothing else has to know your channel exists.
 
-## Planned
+## Throw when it fails
 
-Not implemented today, and no directory exists for any of them yet: Google Play promotional events, push notifications (APNs and FCM), email digests, and a JSON endpoint for in-app banners on the web and desktop apps.
+Do not catch your own errors in `create`. `sendBroadcast` turns a throw into a `failed` result, with your error in `raw`, and the other channels carry on. A caught error would look like a success.
+
+Pick the [status](../concepts/architecture.md#what-a-channel-promises) that is true when `create` ends: `published` if people can already see it, `created` if someone must still approve it.
+
+## Ship it in this package
+
+A channel many apps need can live here instead:
+
+| What                 | Where                                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------- |
+| The class            | `src/adapters/<channel>/<channel>.adapter.ts`, exported from `src/index.ts`                     |
+| Its errors and login | Their own files in the same folder, as `apple/` does                                            |
+| Its proof            | Specs in `specs/integration/<channel>/`, against [a pretend API](test.md#the-pretend-app-store) |
+| Its page             | `docs/reference/<channel>.md`                                                                   |
+
+These are planned, and none is started: Google Play promotional events, push notifications (APNs and FCM), email digests, and a JSON endpoint for banners in web and desktop apps.
+
+## Next
+
+- [Architecture](../concepts/architecture.md) shows what happens around your class.
+- [Develop](develop.md) sets up this repository, if you ship the channel here.

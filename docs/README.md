@@ -1,28 +1,23 @@
-# The @jterrazz/broadcast manual
+# Documentation map
 
-A multi-channel broadcast system: define an announcement once, send it to every provider that implements the port. What the package is and how a consumer starts using it is the repository's README; this page lists every page of the manual, by what the reader came to do.
+Every page of the manual, by what you came to do. To install the package and send a first announcement, start with the [README](../README.md).
 
-## Guides
+## Do something
 
-| Page                                         | Answers                                                                                        |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| [Develop](guides/develop.md)                 | Changing the package: the declaration, the gestures, where a new file goes, what it owes       |
-| [Test](guides/test.md)                       | Proving a change: the specs, the declared App Store Connect, the tarball, the mutation verdict |
-| [Write a channel](guides/write-a-channel.md) | Adding a channel, in a consumer's code or shipped by this package                              |
-| [Release](guides/release.md)                 | How the package is published, and who cuts a release                                           |
+- [Announce on the App Store](guides/announce-on-the-app-store.md): find your credentials, and create a first In-App Event.
+- [Write a channel](guides/write-a-channel.md): send your announcements somewhere new.
+- [Develop](guides/develop.md): change the package, and know where a new file goes.
+- [Test](guides/test.md): prove the change against a pretend App Store.
+- [Release](guides/release.md): publish a version to npm.
 
-## Concepts
+## Understand
 
-| Page                                     | Answers                                                               |
-| ---------------------------------------- | --------------------------------------------------------------------- |
-| [Architecture](concepts/architecture.md) | The three layers (ports, core, adapters) and how a broadcast fans out |
+- [Architecture](concepts/architecture.md): one announcement followed to two channels, one of which fails.
 
-## Reference
+## Look up
 
-| Page                                            | Answers                                                                                     |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| [Apple App Store](reference/apple-app-store.md) | The Apple channel: its credentials, what each call sends, the field mapping, Apple's limits |
+- [Apple App Store](reference/apple-app-store.md): what each call sends, how each field translates, what each error means, and Apple's limits.
 
 ## Decisions
 
-The records of decisions this package alone took are in [`decisions/`](decisions/), numbered in the order they were taken, the mold `_template.md` beside them. A decision spanning several repositories is recorded by the corpus that spans them.
+- [`decisions/`](decisions/) will hold the choices this package makes alone. None is recorded yet, only the template. A decision that spans several repositories is recorded where they meet, not here.

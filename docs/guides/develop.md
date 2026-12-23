@@ -1,53 +1,67 @@
 # Develop
 
-How a change to this package is made: the declaration every config follows, the gestures, where a new file goes, and what a change owes. What the package is made of is [Architecture](../concepts/architecture.md).
+Change the package, check it, and know where your file belongs. You need Node.js 24 or later, `make`, and a clone of this repository.
 
-## The declaration
+## Check that it works
 
-`@jterrazz/typescript` supplies the whole toolchain (build, type-check, lint, format, unused code, mutation) from one devDependency, and `studio.config.ts` says what this package is: a `library` on `node`, held to `@jterrazz/test`'s preset. Every other config follows from that line:
+1. **Install.** This runs `npm ci`, which never rewrites the lockfile as `npm install` can.
 
-- `oxlint.config.ts`, `oxfmt.config.ts`, `tsconfig.json` and `vitest.config.ts` are the one-line derivations `typescript fix` writes and `typescript check` refuses to see edited;
-- knip, the build and Stryker are configured by the commands that run them, from the declaration and the manifest;
-- the one published entry, `.`, is read off `package.json#exports` and built from `src/index.ts`, as ESM and CommonJS with its declarations.
+    ```sh
+    make install
+    ```
 
-The declaration holds no exception, and no debt is recorded: there is no `.studio/` ledger.
+2. **Run the whole check**, the one to run before a commit: lint, tests, then [mutation](test.md#would-a-test-notice).
 
-## The gestures
+    ```sh
+    make check
+    ```
 
-| Gesture         | Runs                                                                                                        |
-| --------------- | ----------------------------------------------------------------------------------------------------------- |
-| `make install`  | `npm ci`, once per change of the lockfile                                                                   |
-| `make build`    | `typescript build`: the entry the manifest publishes, into `dist/`                                          |
-| `make lint`     | `typescript check`: every pass, after a build, since the Publish (packaging) pass reads `dist/`             |
-| `make fix`      | `typescript fix`: the derived files, the formatter, the fixable findings                                    |
-| `make test`     | the specs, after a build, since the packaging specs install the tarball `npm pack` writes ([Test](test.md)) |
-| `make mutation` | `typescript mutation`: the zero-survivor verdict over the change ([Test](test.md#mutation))                 |
-| `make check`    | `make lint`, `make test`, then `make mutation`: the gate before a commit                                    |
+    Run it once before you edit anything. If it fails then, the problem is not your change.
 
-Build, test and lint output lands under `.artifacts/`, which `.gitignore` ignores whole; `dist/` is the published product, not an artefact.
+## The commands
+
+| Command         | What it does                                                                       |
+| --------------- | ---------------------------------------------------------------------------------- |
+| `make install`  | `npm ci`, once per change of the lockfile                                          |
+| `make build`    | `typescript build`: writes the published entry into `dist/`                        |
+| `make lint`     | Builds, then `typescript check`: types, lint, format, unused code, docs, packaging |
+| `make fix`      | `typescript fix`: rewrites the derived files, formats, repairs what it can         |
+| `make test`     | Builds, then runs the [specs](test.md)                                             |
+| `make mutation` | Builds, then checks that the tests notice a broken line                            |
+| `make check`    | `lint`, `test`, `mutation`, in that order                                          |
+
+Lint and test build first because both read `dist/`, the package as it is published. Reports go to `.artifacts/`, which Git ignores.
 
 ## Where a new file goes
 
-| Adding                                             | Goes in                                                                                                  |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| a field on the broadcast model, or a status value  | `src/ports/broadcast.port.ts`                                                                            |
-| the fan-out behaviour (concurrency, failure shape) | `src/send-broadcast.ts`                                                                                  |
-| a channel                                          | a directory under `src/adapters/`, exported from `src/index.ts` ([Write a channel](write-a-channel.md))  |
-| Apple-specific behaviour                           | `src/adapters/apple/`                                                                                    |
-| a behaviour a consumer relies on                   | a spec under `specs/integration/<subject>/` ([Test](test.md))                                            |
-| a module test                                      | `<folder>/__tests__/<module>.test.ts`, kept only on the criteria [Test](test.md#what-earns-a-test) names |
+| You add                                  | Put it in                                                                                           |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| A field of the announcement, or a status | `src/ports/broadcast.port.ts`                                                                       |
+| A change in how channels are called      | `src/send-broadcast.ts`                                                                             |
+| A channel                                | A folder in `src/adapters/` ([Write a channel](write-a-channel.md))                                 |
+| Something only Apple needs               | `src/adapters/apple/`                                                                               |
+| A behaviour an app relies on             | A spec in `specs/integration/<subject>/`                                                            |
+| A test of one module                     | `<folder>/__tests__/<module>.test.ts`, in the [rare cases](test.md#what-earns-a-test) that need one |
 
-A file named `*.port.ts` holds a contract, never an implementation; a file named `*.adapter.ts` holds one channel's implementation and nothing another channel needs.
+A `*.port.ts` file holds a contract and no behaviour. A `*.adapter.ts` file holds one channel, and nothing another channel needs.
+
+When you add a badge, an audience or a status, translate it in every channel. The badge and audience tables are complete by type, so the compiler stops you if you forget one.
+
+## One file configures the tools
+
+`studio.config.ts` says what this package is: a `library` on `node`, using the `@jterrazz/test` preset. [`@jterrazz/typescript`](https://github.com/jterrazz/package-typescript) derives every tool from it: build, types, lint, format, unused code, mutation.
+
+Do not edit `oxlint.config.ts`, `oxfmt.config.ts`, `tsconfig.json` or `vitest.config.ts`. `make fix` writes them, and `make lint` refuses a manual change, so every repository keeps the same rules.
 
 ## What a change owes
 
-A new or changed export reaches the root `README.md`, the page of this manual that owns it and the `skills/studio-broadcast/` skill in the same change: none of the three is generated, so nothing catches a stale one. A comment states the kind of thing the code cannot say (`invariant:`, `hazard:`, `outside:`, `value:`), or it is not written; a public symbol keeps a one-line hover.
+- **Anything public** is exported from `src/index.ts`. No deeper path can be imported.
+- **A new or changed export** also updates the [README](../../README.md), the page here that covers it, and `skills/studio-broadcast/`. None is generated, so nothing warns you when one goes stale.
+- **An error** keeps what a reader needs to understand the refusal, as `AppleAppStoreError` keeps Apple's status and message.
+- **A comment** says only what the code cannot, and starts with its kind: `invariant:`, `hazard:`, `outside:` or `value:`.
+- **A public symbol** keeps a one-line description, shown on hover in an editor.
 
-- Every export a consumer can reach passes through `src/index.ts`; no deep import path is public API.
-- A closed union (`BroadcastBadge`, `BroadcastAudience`, a result's `status`) is mapped exhaustively wherever an adapter translates it, so a value added to the port is a compile error in every adapter until it is handled.
-- A provider may reject from any of its four calls; `sendBroadcast` turns a rejection into a `failed` result, and an adapter's own error (`AppleAppStoreError`) still carries what a caller needs to read the refusal.
+## Next
 
-## Related
-
-- [Architecture](../concepts/architecture.md): the layers these files implement.
-- [Test](test.md): how a change to one of them is proven.
+- [Test](test.md) shows how to prove your change without an Apple account.
+- [Architecture](../concepts/architecture.md) explains why the parts are apart.

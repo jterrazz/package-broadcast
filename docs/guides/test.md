@@ -1,59 +1,73 @@
 # Test
 
-What proves a change here is a specification of what a consumer meets: the package's public entry called against a declared App Store Connect, and the tarball `npm pack` writes installed in a consumer's project. There is no module test today.
+Prove a change without an Apple account. Some specs call the package against a pretend App Store, others install the package as npm would publish it.
 
-```bash
-make test       # builds, then typescript test: the specs the change reaches, none on a proven tree
-make mutation   # the zero-survivor verdict over the change
+```sh
+make test
 ```
 
-## The specs
+It builds, then runs the specs your change reaches. If nothing changed since they last passed, it runs none.
 
-Two specifications, two runners, each at the root of its folder under `specs/`.
+## The behaviour specs
 
-**`specs/integration/`** calls the package through `src/index.ts`, what a consumer imports, on a runner with no services: what earns the folder is the outside world the calls meet, declared as stubs. One subject per folder:
+They live in `specs/integration/`, and call the package through `src/index.ts`, the file apps import.
 
-| Spec                                        | Proves                                                                                                                                                                                                                                                                                                                                          |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apple-app-store/create.spec.ts`            | the event and its English localization, the event's whole body compared as Apple received it and read by its id alone; each attribute in Apple's spelling (each badge, each audience, priority, purchase, territories and their default, the empty deep link); and a refusal raised as an `AppleAppStoreError` carrying Apple's status and body |
-| `apple-app-store/images.spec.ts`            | the card and the detail image: downloaded, reserved under the name their content type gives, uploaded chunk by chunk as Apple's operations say (none, or one naming no header, included), committed; nothing fetched for an empty URL; a missing image and a refused chunk refusing the create                                                  |
-| `apple-app-store/list.spec.ts`              | every event state read as the status it means, an unknown one as `created`; the event kept as the result's raw                                                                                                                                                                                                                                  |
-| `apple-app-store/update.spec.ts`            | the patch carries exactly the fields the caller gave, in Apple's spelling, and the event's new state                                                                                                                                                                                                                                            |
-| `apple-app-store/delete.spec.ts`            | the deletion, and the refusal of an event Apple does not know                                                                                                                                                                                                                                                                                   |
-| `apple-app-store/unexpected-answer.spec.ts` | an answer missing an event's id or state is refused with the path of what is missing                                                                                                                                                                                                                                                            |
-| `apple-authentication/token.spec.ts`        | the token verifies against the key's public half and names the key, the issuer, Apple's audience and a 20-minute life; a key that is no PKCS#8 PEM is refused                                                                                                                                                                                   |
-| `send-broadcast/fan-out.spec.ts`            | one result per channel in order (an Apple app taking the event, a second refusing it, a consumer's own channel), the refusal failing alone                                                                                                                                                                                                      |
+| Spec                                        | Proves                                                                              |
+| ------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `apple-app-store/create.spec.ts`            | The event and its English text, each word translated, and Apple's refusal passed on |
+| `apple-app-store/images.spec.ts`            | Both images from download to confirmation, and what happens when one fails          |
+| `apple-app-store/list.spec.ts`              | The status each Apple state becomes, an unknown one included                        |
+| `apple-app-store/update.spec.ts`            | Only the fields you gave are sent                                                   |
+| `apple-app-store/delete.spec.ts`            | The deletion, and an event Apple does not know                                      |
+| `apple-app-store/unexpected-answer.spec.ts` | An answer without an id or a state is refused, and says what is missing             |
+| `apple-authentication/token.spec.ts`        | The token's signature, content and 20 minutes, and a bad key refused                |
+| `send-broadcast/fan-out.spec.ts`            | One result per channel, in order, and a failure that stays alone                    |
 
-The stubs sit in `specs/integration/__setup__/stubs/`: `app-store.stubs.ts` names the worlds and the scenarios a spec imports, `http/` one unit per call. Every unit is `required`, so a call the adapter stops making fails the chain; the network is strict from the first stub, so a call nobody declared fails it too. A filter is the assertion: a request that does not carry the attributes a stub names matches nothing. A filter cannot state an absence, so the two stubs whose body must be proven whole (the event created, the patch) echo the body they received into their answer, and `create.spec.ts`'s first test and `update.spec.ts` compare it whole. `__setup__/app-store-connect.ts` holds the app, the spring broadcast the specs send, and a real ES256 key pair minted per run, so every request carries a token that was really signed.
+## The pretend App Store
 
-**`specs/cli/`** runs `node` in a consumer's project (`node/__fixtures__/consumer/`) with the packed package installed by `.link('@jterrazz/broadcast', packed())`: the tarball beside what its `dependencies` name, never the checkout's whole install, so a file `files` leaves out or an import the manifest does not declare fails here as it would for a consumer:
+`specs/integration/__setup__/stubs/` holds one small file per request Apple may receive, and `app-store.stubs.ts` combines them into situations: an app that accepts the event, one that refuses it, an image that is missing.
 
-| Spec                        | Proves                                                                                                  |
-| --------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `node/subpaths.spec.ts`     | the ESM and CommonJS builds name the same API                                                           |
-| `node/declarations.spec.ts` | a consumer's channel and broadcast compile against the shipped `.d.ts`, and an unknown badge is refused |
+- **A request nobody described fails the spec.** So does a described request that never comes.
+- **A description is the assertion.** One that names `badge: 'NEW_SEASON'` matches no other badge.
+- **It cannot say a field is absent.** For the created event and the update, the stub sends back what it received, and the spec compares it whole.
 
-The packaging specs pack `dist/`, never `src/`: `make test` builds first, but a spec run on its own straight after an edit tests the previous build, so run `make build` before it.
+The key that signs the tokens is a real one, made for each run. It opens nothing.
+
+## The package specs
+
+They live in `specs/cli/node/`. Each installs the tarball npm would publish into a small project, with only its declared dependencies. A file missing from the tarball fails here, as it would for a user.
+
+| Spec                   | Proves                                                               |
+| ---------------------- | -------------------------------------------------------------------- |
+| `subpaths.spec.ts`     | ESM and CommonJS expose the same names                               |
+| `declarations.spec.ts` | A channel and an announcement compile, and an unknown badge does not |
+
+These read `dist/`, not `src/`. If you run one yourself after an edit, run `make build` first, or you test the previous version.
 
 ## What no spec proves
 
-No suite here reaches the live App Store Connect API: the stubs state what Apple answers, and nothing runs them against Apple. A change of Apple's API shows in production, not here.
+- **That Apple still answers this way.** The stubs say what Apple answers, and nothing compares them with the real service. Create a draft event by hand after a change to these calls.
+- **That the built file behaves like the source.** The behaviour specs call `src/`, because a separate process would call the real Apple. The package specs only check names and types.
 
-No behaviour is proven from `dist/`: the adapter's calls are specified on the source, through `src/index.ts`, because the App Store Connect origin is fixed and a spawned consumer's `fetch` cannot be intercepted; the tarball specs prove only the exports and the declarations, so a defect the bundling alone introduces inside the adapter passes every behaviour spec.
+## Would a test notice?
 
-## What earns a test
+`make mutation` answers that. Stryker breaks the lines you changed, one at a time, and runs the specs. If a broken line passes every spec that runs it, the check fails: that line could break tomorrow in silence.
 
-A behaviour a consumer relies on is specified through the public entry. A module test is kept only for a pure algorithm whose edges are cheaper at its own level, or for a failure no consumer's call can provoke honestly; none of the modules here is either, so the three module tests the package once had were promoted to the specs above, and the old lifecycle spec, which only repeated them, was deleted.
+| To measure     | Run                                                                 |
+| -------------- | ------------------------------------------------------------------- |
+| Your change    | `make mutation`. It takes the last commit if nothing is uncommitted |
+| A whole branch | `npx typescript mutation --since <commit>`                          |
+| Every source   | The command below                                                   |
 
-## Mutation
-
-`make mutation` runs `typescript mutation`: Stryker mutates the lines a change touched, and the whole suite runs against each mutant. A mutant that a test runs and none detects fails the gate. With nothing uncommitted it measures the last commit; measure a whole branch with `npx typescript mutation --since <commit>`, or every source with `--mutate`, its ranges comma-separated:
-
-```bash
+```sh
 npx typescript mutation --mutate "$(ls src/*.ts src/*/*.ts src/*/*/*.ts | sed 's/$/:1-500/' | paste -sd, -)"
 ```
 
-## Related
+## What earns a test
 
-- [Develop](develop.md): the gestures, and where a new file goes.
-- [Apple App Store](../reference/apple-app-store.md): what each call sends, which the stubs declare.
+A behaviour an app relies on gets a spec here. A test of one module is kept only for a pure algorithm with many edge cases, or a failure no real call can cause honestly. No module here has either, so there is no module test today.
+
+## Next
+
+- [Apple App Store](../reference/apple-app-store.md) explains each request the stubs describe.
+- [Release](release.md) shows how a proven change reaches npm.

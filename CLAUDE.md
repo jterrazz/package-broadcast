@@ -1,5 +1,8 @@
 # Agent brief for `@jterrazz/broadcast`
 
+**Read [the constitution](CONSTITUTION.md) first.** It says what the maintainer expects of this project, and it wins
+over the code and every other page. Never edit it: when a task goes against it, stop and ask.
+
 Define an announcement once, send it to every channel that implements the port; today, that is App Store In-App Events. This file **routes**; it does not restate what the corpus already says.
 
 ## Where knowledge lives (route here first)

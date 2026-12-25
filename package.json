@@ -31,7 +31,7 @@
         "zod": "^4.3.6"
     },
     "devDependencies": {
-        "@jterrazz/documentation": "^1.1.0",
+        "@jterrazz/documentation": "^1.2.0",
         "@jterrazz/test": "^19.3.0",
         "@jterrazz/typescript": "^13.0.0",
         "@types/node": "^25.5.0",
